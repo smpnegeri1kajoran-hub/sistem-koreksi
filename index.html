@@ -1,0 +1,46 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Sistem Koreksi · SMP Negeri 1 Kajoran</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1d2330;--mu:#667085;--bd:#dde1e8;--ac:#1f6feb;--no:#b42318}
+@media(prefers-color-scheme:dark){:root{--bg:#15181e;--card:#1e222a;--tx:#e8eaee;--mu:#9aa3b2;--bd:#323846;--ac:#6ea8fe;--no:#ff8d82}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:24px 16px}h1{font-size:18px;margin:0 0 4px}h2{font-size:15px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:16px;margin-bottom:14px}
+input,button{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:7px;padding:8px 10px;width:100%;margin:4px 0}
+button{width:auto;cursor:pointer;background:var(--card)}button.p{background:var(--ac);border-color:var(--ac);color:#fff}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.f1{flex:1}.hint{color:var(--mu);font-size:12px}.err{color:var(--no)}.hide{display:none}
+a.it{display:flex;justify-content:space-between;gap:8px;padding:9px 10px;border:1px solid var(--bd);border-radius:8px;margin:6px 0;color:var(--tx);text-decoration:none}a.it:hover{border-color:var(--ac)}
+</style></head><body><main>
+<h1>Sistem Koreksi Ujian</h1><p class="hint">SMP Negeri 1 Kajoran</p>
+<form id="login" class="card hide"><h2>Masuk</h2>
+<input id="em" type="email" placeholder="Email / nama pengguna" autocomplete="username" required>
+<input id="pw" type="password" placeholder="Kata sandi" autocomplete="current-password" required>
+<button class="p">Masuk</button><p id="err" class="err"></p>
+<p class="hint">Akun dibuat oleh admin sekolah. Lupa kata sandi? Hubungi admin.</p></form>
+<div id="home" class="hide">
+<div class="card"><div class="row"><div class="f1"><b id="who"></b></div><button id="lo">Keluar</button></div></div>
+<div class="card"><h2>Mapel saya</h2><div id="mine"></div>
+<div class="row" style="margin-top:8px"><input class="f1" id="mn" placeholder="Nama mapel, mis. Informatika"><input id="tp" style="width:150px" placeholder="TP, mis. 2026/2027"><button id="ad" class="p">+ Tambah</button></div><p id="err2" class="err"></p></div>
+<div class="card"><h2>Ubah kata sandi</h2><div class="row"><input class="f1" id="np" type="password" placeholder="Kata sandi baru (min. 8 karakter)" autocomplete="new-password"><button id="cp">Simpan</button></div><p id="msg" class="hint"></p></div>
+<div class="card hide" id="adm"><h2>Semua mapel (admin / pengawas)</h2><div id="all"></div></div>
+</div></main>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const sb=supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY);let uid=null;
+const show=id=>["login","home"].forEach(x=>$("#"+x).classList.toggle("hide",x!==id));
+async function start(){const{data:{session}}=await sb.auth.getSession();if(!session)return show("login");uid=session.user.id;
+ const{data:p}=await sb.from("profiles").select("nama,role").eq("id",uid).maybeSingle();const me=p||{nama:session.user.email,role:"guru"};
+ $("#who").textContent=(me.nama||session.user.email)+" · "+me.role;show("home");await list();
+ const adm=me.role==="admin"||me.role==="viewer";$("#adm").classList.toggle("hide",!adm);if(adm)await listAll()}
+const link=r=>`<a class="it" href="app.html?m=${r.id}"><span><b>${esc(r.mapel)}</b> <span class="hint">${esc(r.tahun||"")}</span>${r.profiles?` <span class="hint">· ${esc(r.profiles.nama||"")}</span>`:""}</span><span class="hint">${r.updated_at?new Date(r.updated_at).toLocaleDateString("id-ID"):""}</span></a>`;
+async function list(){const{data,error}=await sb.from("mapel_data").select("id,mapel,tahun,updated_at").eq("owner",uid).order("mapel");
+ $("#mine").innerHTML=error?'<p class="err">Gagal memuat data.</p>':(data.map(link).join("")||'<p class="hint">Belum ada mapel. Tambahkan di bawah.</p>')}
+async function listAll(){const{data}=await sb.from("mapel_data").select("id,mapel,tahun,updated_at,profiles:owner(nama)").order("mapel");$("#all").innerHTML=(data||[]).map(link).join("")||'<p class="hint">Belum ada data.</p>'}
+$("#login").onsubmit=async e=>{e.preventDefault();$("#err").textContent="";const{error}=await sb.auth.signInWithPassword({email:$("#em").value.trim(),password:$("#pw").value});if(error)return $("#err").textContent="Email atau kata sandi salah.";$("#pw").value="";start()};
+$("#lo").onclick=async()=>{await sb.auth.signOut();show("login")};
+$("#ad").onclick=async()=>{$("#err2").textContent="";const m=$("#mn").value.trim();if(!m)return;const{data,error}=await sb.from("mapel_data").insert({mapel:m,tahun:$("#tp").value.trim()||null}).select("id").single();if(error)return $("#err2").textContent=error.code==="23505"?"Mapel dengan tahun pelajaran itu sudah ada.":"Gagal menambah: "+error.message;location.href="app.html?m="+data.id};
+$("#cp").onclick=async()=>{const p=$("#np").value;if(p.length<8)return $("#msg").textContent="Minimal 8 karakter.";const{error}=await sb.auth.updateUser({password:p});$("#msg").textContent=error?"Gagal: "+error.message:"Kata sandi diperbarui.";if(!error)$("#np").value=""};
+start();
+</script></body></html>
